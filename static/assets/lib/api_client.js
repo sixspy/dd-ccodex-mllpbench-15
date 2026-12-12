@@ -59,8 +59,23 @@
     ingestSample: function () {
       return request("/api/ingest/sample_oru", { method: "POST", body: "{}" });
     },
+    ingestSampleMlArc15: function () {
+      return request("/api/ingest/sample_ml_arc_15", { method: "POST", body: "{}" });
+    },
     archive: function () {
       return request("/api/archive");
+    },
+    splitView: function () {
+      return request("/api/split_view");
+    },
+    quarantine: function () {
+      return request("/api/quarantine");
+    },
+    resign: function (itemId, owner) {
+      return request("/api/quarantine/" + itemId + "/resign", {
+        method: "POST",
+        body: JSON.stringify({ owner: owner }),
+      });
     },
     routerProfiles: function () {
       return request("/api/router/profiles");

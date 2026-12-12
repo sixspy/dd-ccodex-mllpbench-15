@@ -10,7 +10,7 @@
     },
     data: function () {
       return {
-        tab: "inbound",
+        tab: "reject",
         login: "mllp01",
         password: "mllp01",
         profile: null,
@@ -77,9 +77,9 @@
       </div>
       <div v-else class="main-layout">
         <nav class="tabs">
-          <button :class="{active: tab==='inbound'}" @click="tab='inbound'">入站大厅</button>
-          <button :class="{active: tab==='ledger'}" @click="tab='ledger'">落地册</button>
           <button :class="{active: tab==='reject'}" @click="tab='reject'">拒收廊</button>
+          <button :class="{active: tab==='ledger'}" @click="tab='ledger'">落地册</button>
+          <button :class="{active: tab==='inbound'}" @click="tab='inbound'">入站大厅</button>
           <button :class="{active: tab==='catalog'}" @click="tab='catalog'">段型目录</button>
         </nav>
         <InboundHallView v-show="tab==='inbound'" :token-ready="!!profile" @ingested="onIngested" />

@@ -13,6 +13,17 @@ from mllpbench.store.sqlite_store import SqliteStore
 def apply_schema(store: SqliteStore) -> None:
     store.connect().executescript(SCHEMA_SQL)
     store.connect().commit()
+    _migrate_ledger_class(store)
+
+
+def _migrate_ledger_class(store: SqliteStore) -> None:
+    """旧库补列：messages / archive_ledger 增加 ledger_class（切口 15）。"""
+    for table, default in (("messages", "live"), ("archive_ledger", "sealed")):
+        cols = {row["name"] for row in store.fetchall(f"PRAGMA table_info({table})")}
+        if "ledger_class" not in cols:
+            store.execute(
+                f"ALTER TABLE {table} ADD COLUMN ledger_class TEXT NOT NULL DEFAULT '{default}'"
+            )
 
 
 def seed_operators(store: SqliteStore) -> None:

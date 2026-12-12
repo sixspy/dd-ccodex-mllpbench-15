@@ -23,6 +23,7 @@ class LandingBook:
         route_profile: str,
         status: str = IN_TRANSIT,
         issues_json: str = "[]",
+        ledger_class: str = "live",
     ) -> int:
         now = datetime.now(timezone.utc).isoformat()
         return self.messages.insert(
@@ -34,6 +35,7 @@ class LandingBook:
                 "status": status,
                 "issues_json": issues_json,
                 "byte_size": len(payload_text.encode("utf-8")),
+                "ledger_class": ledger_class,
                 "created_at": now,
                 "updated_at": now,
             }

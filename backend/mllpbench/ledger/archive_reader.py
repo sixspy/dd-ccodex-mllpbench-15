@@ -1,4 +1,4 @@
-"""只读归档册读取。"""
+"""只读归档册读取（封存册，严禁与在途落地册同一视图混读）。"""
 
 from __future__ import annotations
 
@@ -12,8 +12,9 @@ class ArchiveReader:
     def list_archived(self, limit: int = 40) -> list[dict]:
         return self.store.fetchall(
             """
-            SELECT id, control_id, message_type, archived_at, byte_size
+            SELECT id, control_id, message_type, ledger_class, archived_at, byte_size
             FROM archive_ledger
+            WHERE ledger_class = 'sealed'
             ORDER BY id DESC
             LIMIT ?
             """,

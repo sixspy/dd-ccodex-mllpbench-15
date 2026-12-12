@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS messages (
     status TEXT NOT NULL,
     issues_json TEXT NOT NULL DEFAULT '[]',
     byte_size INTEGER NOT NULL DEFAULT 0,
+    ledger_class TEXT NOT NULL DEFAULT 'live',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS archive_ledger (
     message_type TEXT NOT NULL,
     payload_text TEXT NOT NULL,
     byte_size INTEGER NOT NULL,
+    ledger_class TEXT NOT NULL DEFAULT 'sealed',
     archived_at TEXT NOT NULL
 );
 
@@ -64,4 +66,20 @@ CREATE TABLE IF NOT EXISTS queue_stats (
     soft_limit INTEGER NOT NULL DEFAULT 500,
     hard_limit INTEGER NOT NULL DEFAULT 800
 );
+
+-- 切口 15 · 封存/在途混列拆解廊：混列帧原始字节独立留存，待值班核明归属后重签版本。
+CREATE TABLE IF NOT EXISTS quarantine (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    control_id TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL,
+    raw_bytes BLOB NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'pending',
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_quarantine_state ON quarantine(state);
+CREATE INDEX IF NOT EXISTS idx_quarantine_control ON quarantine(control_id);
 """

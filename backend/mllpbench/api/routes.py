@@ -21,8 +21,15 @@ from mllpbench.ledger.status_codes import STATUS_LABELS
 from mllpbench.router.narratives import ROUTE_NARRATIVES
 from mllpbench.router.profiles import PROFILES
 from mllpbench.seg_catalog.registry import catalog_summary, list_catalog
-from mllpbench.settings import HOST_PORT, STATIC_DIR
-from mllpbench.store.repos import MessageRepo, PatientRepo, QueueStatsRepo, RejectRepo
+from mllpbench.settings import HOST_PORT, MLLPBENCH_FIXTURES, STATIC_DIR
+from mllpbench.store.repos import (
+    MessageRepo,
+    PatientRepo,
+    QuarantineRepo,
+    QueueStatsRepo,
+    RejectRepo,
+    SplitIntegrityRepo,
+)
 
 
 class LoginBody(BaseModel):
@@ -37,6 +44,11 @@ class IngestTextBody(BaseModel):
 
 class IngestBytesBody(BaseModel):
     b64: str
+    source_facility: str = "LAB"
+
+
+class ResignBody(BaseModel):
+    owner: str = Field(..., pattern="^(sealed|live)$")
     source_facility: str = "LAB"
 
 
@@ -115,12 +127,16 @@ def create_app() -> FastAPI:
 
     @app.get("/api/messages")
     def messages(status: str | None = None, user: dict = Depends(require_user)):
+        """在途落地册（live 册）只读视图：严禁把封存类目混入同一视图。"""
         store = get_store()
         repo = MessageRepo(store)
         if status:
             rows = repo.list_by_status(status, limit=80)
         else:
-            rows = store.fetchall("SELECT * FROM messages ORDER BY id DESC LIMIT 80")
+            rows = store.fetchall(
+                "SELECT * FROM messages WHERE ledger_class = 'live' ORDER BY id DESC LIMIT 80"
+            )
+        rows = [r for r in rows if r.get("ledger_class", "live") == "live"]
         for row in rows:
             row["status_label"] = STATUS_LABELS.get(row["status"], row["status"])
         return {"rows": rows}
@@ -144,6 +160,30 @@ def create_app() -> FastAPI:
         if payload is None:
             return {"ok": False}
         return {"ok": True, "payload_text": payload}
+
+    @app.get("/api/split_view")
+    def split_view(user: dict = Depends(require_user)):
+        """封存册 vs 在途落地册分列读数（三处灯同源）。
+
+        返回的 sealed / live / split 三处 green 均取自 SplitIntegrityRepo 同一快照，
+        前端必须逐处渲染，任一缺失即视为假绿。
+        """
+        store = get_store()
+        return {"ok": True, "readings": SplitIntegrityRepo(store).snapshot()}
+
+    @app.get("/api/quarantine")
+    def quarantine_list(user: dict = Depends(require_user)):
+        store = get_store()
+        repo = QuarantineRepo(store)
+        return {"rows": repo.list(), "pending": repo.list_pending()}
+
+    @app.post("/api/quarantine/{item_id}/resign")
+    def quarantine_resign(item_id: int, body: ResignBody, user: dict = Depends(require_user)):
+        pipe = IngestPipeline(get_store())
+        report = pipe.resign_quarantine(
+            item_id, owner=body.owner, source_facility=body.source_facility
+        )
+        return {"ok": report.report != "rejected", "report": report.__dict__}
 
     @app.post("/api/ingest/text")
     def ingest_text(body: IngestTextBody, user: dict = Depends(require_user)):
@@ -174,6 +214,32 @@ def create_app() -> FastAPI:
         pipe = IngestPipeline(get_store())
         report = pipe.ingest_text(text, source_facility="LAB")
         return {"ok": True, "payload_text": text, "report": report.__dict__}
+
+    @app.post("/api/ingest/sample_ml_arc_15")
+    def ingest_sample_ml_arc_15(user: dict = Depends(require_user)):
+        """加载 ML-ARC-15 复现样本：封存陈单 + 在途活单拼接 / 归档标志字节错译。
+
+        混合样本仅进入拆解廊，落地册与封存册均零写入（在途侧零增混入）。
+        """
+        b64_dir = MLLPBENCH_FIXTURES / "bytes"
+        results = {}
+        pipe = IngestPipeline(get_store())
+        for label, name in (
+            ("concat", "ml_arc_15_concat.mllp.b64"),
+            ("flagcorrupt", "ml_arc_15_flagcorrupt.mllp.b64"),
+        ):
+            path = b64_dir / name
+            if not path.is_file():
+                results[label] = {"ok": False, "error": "fixture_missing"}
+                continue
+            raw = base64.b64decode(path.read_text(encoding="ascii").strip())
+            reports = pipe.ingest_bytes(raw, source_facility="LAB")
+            results[label] = {
+                "ok": True,
+                "reports": [item.__dict__ for item in reports],
+                "hex_preview": hex_dump(raw, max_bytes=256),
+            }
+        return {"ok": True, "results": results}
 
     @app.post("/api/tools/wrap")
     def wrap_tool(body: IngestTextBody, user: dict = Depends(require_user)):
